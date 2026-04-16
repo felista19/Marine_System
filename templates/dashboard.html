@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>NEXUS GUARDIAN | AI Fleet Collision Defense</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <!-- Google Fonts for refined typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-deep: #01050f;
+            --bg-panel: rgba(4, 14, 24, 0.82);
+            --border-glow: rgba(0, 210, 255, 0.3);
+            --border-accent: rgba(0, 210, 255, 0.6);
+            --primary-cyan: #00e0ff;
+            --neon-green: #2effb0;
+            --threat-red: #ff3366;
+            --warning-amber: #ffb347;
+            --text-dim: #8a9bb5;
+            --text-bright: #f0f6ff;
+            --mono: 'JetBrains Mono', monospace;
+            --sans: 'Plus Jakarta Sans', sans-serif;
+            --glow-cyan: 0 0 12px rgba(0, 224, 255, 0.5);
+            --glow-green: 0 0 8px rgba(46, 255, 176, 0.4);
+        }
+
+        body {
+            background: var(--bg-deep);
+            font-family: var(--sans);
+            color: var(--text-bright);
+            min-height: 100vh;
+            width: 100vw;
+            overflow-x: hidden;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        /* animated grid + scan ambiance */
+        body::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: 
+                linear-gradient(rgba(0, 210, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 210, 255, 0.02) 1px, transparent 1px);
+            background-size: 48px 48px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .radial-overlay {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 50% 30%, rgba(0, 20, 40, 0.6) 0%, rgba(1, 5, 15, 0.95) 100%);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .scan-beam {
+            position: absolute;
+            top: -10%;
+            left: -10%;
+            width: 120%;
+            height: 120%;
+            background: linear-gradient(125deg, rgba(0,224,255,0) 40%, rgba(0,224,255,0.03) 60%, rgba(0,224,255,0) 80%);
+            transform: rotate(25deg);
+            animation: driftScan 14s infinite linear;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        @keyframes driftScan {
+            0% { transform: translateX(-30%) translateY(-20%) rotate(25deg); opacity: 0.2; }
+            50% { transform: translateX(20%) translateY(30%) rotate(25deg); opacity: 0.6; }
+            100% { transform: translateX(-30%) translateY(-20%) rotate(25deg); opacity: 0.2; }
+        }
+
+        /* main app container */
+        .app-container {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            backdrop-filter: blur(2px);
+            overflow-y: auto;
+        }
+
+        /* header */
+        .nexus-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            padding: 8px 16px;
+            border-bottom: 1px solid var(--border-glow);
+            background: rgba(1, 7, 18, 0.65);
+            backdrop-filter: blur(12px);
+        }
+        .brand h1 {
+            font-family: var(--mono);
+            font-size: 1.35rem;
+            letter-spacing: 4px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #e0f0ff, var(--primary-cyan));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: 0 0 8px rgba(0,224,255,0.3);
+        }
+        .brand p {
+            font-size: 0.55rem;
+            letter-spacing: 2px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+        .status-chip {
+            font-family: var(--mono);
+            font-size: 0.65rem;
+            background: rgba(0, 224, 255, 0.1);
+            border: 1px solid var(--primary-cyan);
+            padding: 5px 14px;
+            border-radius: 40px;
+            color: var(--primary-cyan);
+            backdrop-filter: blur(4px);
+        }
+
+        /* ticker premium */
+        .alert-ticker {
+            background: #030c17;
+            border-bottom: 1px solid var(--border-glow);
+            padding: 4px 0;
+            overflow: hidden;
+            white-space: nowrap;
+        }
+        .ticker-scroll {
+            display: inline-flex;
+            gap: 56px;
+            animation: slideTicker 38s linear infinite;
+            font-family: var(--mono);
+            font-size: 0.7rem;
+            font-weight: 500;
+        }
+        .ticker-scroll span {
+            color: var(--neon-green);
+        }
+        .ticker-scroll i {
+            color: var(--warning-amber);
+            font-style: normal;
+        }
+        @keyframes slideTicker {
+            0% { transform: translateX(0%); }
+            100% { transform: translateX(-50%); }
+        }
+
+        /* stat cards glassmorphic */
+        .stat-palette {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.2);
+            border-bottom: 1px solid rgba(0,210,255,0.15);
+            flex-shrink: 0;
+        }
+        .stat-tile {
+            background: rgba(8, 22, 36, 0.65);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border: 1px solid rgba(0,210,255,0.2);
+            transition: all 0.25s ease;
+            cursor: pointer;
+        }
+        .stat-tile:hover {
+            border-color: var(--primary-cyan);
+            transform: translateY(-3px);
+            background: rgba(0, 150, 200, 0.12);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+        }
+        .stat-icon {
+            width: 36px;
+            height: 36px;
+            background: rgba(0, 210, 255, 0.1);
+            border-radius: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+        }
+        .stat-info .value {
+            font-family: var(--mono);
+            font-size: 1.4rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+        .stat-info .label {
+            font-size: 0.6rem;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-dim);
+        }
+
+        /* main 3-col layout */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 280px 1fr 280px;
+            gap: 8px;
+            flex: 1;
+            overflow: hidden;
+            padding: 8px;
+            min-height: 0;
+        }
+
+        .glass-panel {
+            background: rgba(2, 12, 22, 0.7);
+            backdrop-filter: blur(16px);
+            border-radius: 16px;
+            border: 1px solid rgba(0, 210, 255, 0.2);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: all 0.2s;
+            min-height: 0;
+            height: 100%;
+        }
+
+        .panel-header {
+            padding: 8px 12px;
+            border-bottom: 1px solid rgba(0,210,255,0.25);
+            font-family: var(--mono);
+            font-size: 0.7rem;
+            letter-spacing: 2px;
+            font-weight: 600;
+            background: rgba(0, 30, 45, 0.4);
+            display: flex;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        /* vessel hud */
+        .vessel-detail {
+            padding: 12px;
+            flex: 1;
+            overflow-y: auto;
+        }
+        .vessel-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            font-family: var(--mono);
+            background: linear-gradient(145deg, #fff, var(--primary-cyan));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .metric-gauges {
+            display: flex;
+            gap: 16px;
+            margin: 10px 0;
+            justify-content: center;
+        }
+        .gauge {
+            text-align: center;
+            width: 70px;
+        }
+        .gauge svg {
+            width: 60px;
+            height: 60px;
+        }
+        .gauge circle {
+            fill: none;
+            stroke-width: 8;
+            stroke-linecap: round;
+        }
+        .gauge .bg { stroke: rgba(255,255,255,0.08); }
+        .gauge .fill { stroke: var(--primary-cyan); transition: stroke-dasharray 0.5s; }
+        .gauge text { fill: var(--text-bright); font-family: var(--mono); font-size: 14px; font-weight: bold; text-anchor: middle; }
+
+        .rec-card {
+            background: linear-gradient(95deg, rgba(255, 180, 40, 0.12) 0%, rgba(0, 0, 0, 0.2) 100%);
+            border-left: 3px solid var(--warning-amber);
+            padding: 8px;
+            border-radius: 8px;
+            margin-top: 8px;
+        }
+
+        /* map container */
+        .map-wrapper {
+            position: relative;
+            flex: 1;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border-glow);
+            margin: 8px;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        #fleetMap {
+            flex: 1;
+            width: 100%;
+            background: #010a12;
+            min-height: 0;
+        }
+        #miniMapContainer {
+            width: 100%;
+            background: #010a12;
+        }
+
+        .weather-compact {
+            background: rgba(0, 0, 0, 0.55);
+            border-radius: 12px;
+            padding: 6px 12px;
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            backdrop-filter: blur(8px);
+            font-size: 0.6rem;
+            font-family: var(--mono);
+            border: 1px solid var(--border-glow);
+            pointer-events: auto;
+            cursor: pointer;
+            z-index: 1000;
+        }
+
+        .chart-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+            padding: 12px;
+            height: 280px;
+            flex-shrink: 0;
+        }
+        .chart-card {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 12px;
+            padding: 12px;
+            cursor: pointer;
+            border: 1px solid rgba(0,210,255,0.2);
+            display: flex;
+            flex-direction: column;
+            transition: all 0.3s;
+        }
+        .chart-card:hover { border-color: var(--primary-cyan); background: rgba(0, 210, 255, 0.05); }
+        .chart-card-inner {
+            flex: 1;
+            position: relative;
+        }
+
+        /* right panel vessel list & asset matrix */
+        .vessel-list-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        .vessel-entry {
+            background: rgba(20, 40, 55, 0.4);
+            border-radius: 18px;
+            margin-bottom: 8px;
+            padding: 12px;
+            border: 1px solid rgba(0,210,255,0.2);
+            transition: 0.2s;
+            cursor: pointer;
+        }
+        .vessel-entry.selected {
+            border-color: var(--primary-cyan);
+            background: rgba(0, 210, 255, 0.12);
+            box-shadow: 0 0 10px rgba(0,210,255,0.2);
+        }
+        .asset-matrix {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 5px;
+            padding: 16px;
+        }
+        .asset-cell {
+            aspect-ratio: 1;
+            background: rgba(46, 255, 176, 0.25);
+            border-radius: 4px;
+            transition: 0.1s;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(12px);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-card {
+            width: 70%;
+            max-width: 800px;
+            background: #0a111f;
+            border-radius: 32px;
+            border: 1px solid var(--primary-cyan);
+            padding: 24px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+        }
+
+        button {
+            background: none;
+            border: 1px solid var(--primary-cyan);
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-family: var(--mono);
+            font-size: 0.65rem;
+            color: var(--primary-cyan);
+            cursor: pointer;
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: #031018; }
+        ::-webkit-scrollbar-thumb { background: var(--primary-cyan); border-radius: 10px; }
+    </style>
+</head>
+<body>
+<div class="radial-overlay"></div>
+<div class="scan-beam"></div>
+
+<div class="app-container">
+    <div class="nexus-header">
+        <div class="brand">
+            <h1>◈ COLLISIONGUARD · NEXUS</h1>
+            <p>AI MARITIME DOMAIN // REAL-TIME FLEET OPTICS</p>
+        </div>
+        <div class="status-chip">◉ ACTIVE C2 | SECURE LINK</div>
+    </div>
+
+    <div class="alert-ticker">
+        <div class="ticker-scroll" id="dynamicTicker">
+            <span>⚡ TACTICAL OVERLAY ACTIVE</span> <i>✦</i> <span>COLLISION AVOIDANCE ONLINE</span> <i>✦</i> <span>DEEP LEARNING TRAJECTORIES</span>
+        </div>
+    </div>
+
+    <div class="stat-palette">
+        <div class="stat-tile" onclick="showModal('fleet')"><div class="stat-icon">🚢</div><div class="stat-info"><div class="value" id="totalFleet">--</div><div class="label">Total Assets</div></div></div>
+        <div class="stat-tile" onclick="showModal('active')"><div class="stat-icon">⚓</div><div class="stat-info"><div class="value" id="engagedVal" style="color:#2effb0">--</div><div class="label">Engaged</div></div></div>
+        <div class="stat-tile" onclick="showModal('standby')"><div class="stat-icon">🔒</div><div class="stat-info"><div class="value" id="standbyVal" style="color:#ffb347">--</div><div class="label">Standby</div></div></div>
+        <div class="stat-tile" onclick="showModal('alerts')"><div class="stat-icon">⚠️</div><div class="stat-info"><div class="value" id="alertVal" style="color:#ff3366">--</div><div class="label">Alert State</div></div></div>
+    </div>
+
+    <div class="dashboard-grid">
+        <!-- LEFT PANEL: VESSEL MONITOR -->
+        <div class="glass-panel">
+            <div class="panel-header"><span>🛰️ VESSEL HUD </span><span id="mmsiLabel" style="font-size:0.55rem">MMSI: --</span></div>
+            <div class="vessel-detail">
+                <div class="vessel-title" id="vesselName">--</div>
+                <div style="height: 90px; border-radius: 12px; overflow:hidden; margin: 8px 0;" id="miniMapContainer"></div>
+                <div class="metric-gauges">
+                    <div class="gauge"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fill" id="healthFill" cx="50" cy="50" r="40"/><text x="50" y="56" id="healthTxt">--</text></svg><div style="font-size: 0.5rem">INTEGRITY</div></div>
+                    <div class="gauge"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fill" id="speedFill" cx="50" cy="50" r="40" style="stroke:#00e0ff"/><text x="50" y="56" id="speedTxt">--</text></svg><div style="font-size: 0.5rem">KNOTS</div></div>
+                </div>
+                <div class="rec-card" onclick="showModal('collision_logic')"><div style="font-size:0.55rem; opacity:0.7">TACTICAL RECOMMENDATION</div><div id="maneuverRec" style="font-family:monospace; font-weight:bold; color:#ffb347">--</div></div>
+                <div style="height:70px; position:relative; margin-top:8px;">
+                    <canvas id="engineCanvas" style="background:#051016; border-radius:12px"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER: MAP + CHARTS -->
+        <div class="glass-panel">
+            <div class="panel-header"><span>🌊 STRATEGIC MAP</span><button onclick="clearSelection()" style="background:#0a1620;">⟳ RESET</button></div>
+            <div class="map-wrapper"><div id="fleetMap"></div><div class="weather-compact" onclick="showModal('weather')"><span>🌡️ WIND <span id="windVal">--</span> | 🌊 WAVE <span id="waveVal">--</span></span></div></div>
+            <div class="chart-row">
+                <div class="chart-card" onclick="showModal('operational')"><div class="chart-card-inner"><canvas id="hireDonut"></canvas></div><div style="font-size:0.45rem; text-align:center; padding-top:2px;">STATUS</div></div>
+                <div class="chart-card" onclick="showModal('risk_vessels')"><div class="chart-card-inner"><canvas id="riskLine"></canvas></div><div style="font-size:0.45rem; text-align:center; padding-top:2px;">THREAT</div></div>
+                <div class="chart-card" onclick="showModal('distribution')"><div class="chart-card-inner"><canvas id="alarmBar"></canvas></div><div style="font-size:0.45rem; text-align:center; padding-top:2px;">READINESS</div></div>
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL: FLEET MATRIX -->
+        <div class="glass-panel">
+            <div class="panel-header"><span>📡 FLEET READINESS MATRIX</span><span id="alarmCounter" style="color:#ff3366">--</span></div>
+            <div class="vessel-list-scroll" id="vesselListContainer"></div>
+            <div class="panel-header" style="border-top:1px solid rgba(0,210,255,0.2);"><span>🔧 ASSET HEALTH GRID</span></div>
+            <div class="asset-matrix" id="assetGridContainer"></div>
+        </div>
+    </div>
+</div>
+
+<div id="globalModal" class="modal"><div class="modal-card"><div style="display:flex; justify-content:space-between;"><h3 id="modalTitle">Detail</h3><span style="cursor:pointer; font-size:1.8rem;" onclick="closeModal()">&times;</span></div><div id="modalBodyText" style="margin-top:20px; font-family:monospace;"></div></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    // MOCK REAL-TIME DATA SIMULATOR (Fallback for missing /api/stats)
+    let mockInterval;
+    function generateMockData(selectedMmsi) {
+        const vessels = [
+            { mmsi: '311000123', name: 'EVER FORTUNE', lat: 29.35, lon: -94.78, sog: 12.4, cog: 142, health: 94, situation: 'Transit', maneuver: 'STAND CLEAR', risk: 'Low', type: 'active' },
+            { mmsi: '311000456', name: 'SEA GUARDIAN', lat: 29.45, lon: -94.62, sog: 8.2, cog: 98, health: 78, situation: 'Fishing Ops', maneuver: 'REDUCE SPEED', risk: 'High', type: 'engaged' },
+            { mmsi: '311000789', name: 'POLARIS', lat: 29.28, lon: -94.85, sog: 5.1, cog: 210, health: 62, situation: 'Drifting', maneuver: 'EVASIVE ACTION', risk: 'Critical', type: 'repair' },
+            { mmsi: '311000321', name: 'ATLANTIC VENUS', lat: 29.52, lon: -94.70, sog: 16.8, cog: 55, health: 99, situation: 'Patrol', maneuver: 'MAINTAIN COURSE', risk: 'Low', type: 'active' }
+        ];
+        const selected = vessels.find(v => v.mmsi === selectedMmsi) || vessels[0];
+        const targets = vessels.filter(v => v.mmsi !== selected.mmsi).map(v => ({ ...v, risk: v.risk, sog: v.sog, lat: v.lat + (Math.random() - 0.5)*0.02, lon: v.lon + (Math.random() - 0.5)*0.02 }));
+        targets.push({ mmsi: '311000999', name: 'NORDIC SENTRY', lat: 29.40, lon: -94.50, sog: 9.3, risk: 'High', cog: 180, health: 68, situation: 'Standby', maneuver: 'HOLD POSITION', type: 'offhire' });
+        
+        const total = vessels.length + 1;
+        const on_hire = 2;
+        const off_hire = 2;
+        const in_repair = 1;
+        const critical = targets.filter(t => t.risk === 'Critical').length;
+        
+        return {
+            fleet: { total, on_hire, off_hire, in_repair, critical },
+            environment: { wind_speed: 14.2 + Math.random()*2, wave_height: 1.8 + Math.random(), temp: 18.3, pressure: 1012 },
+            selected_vessel: {
+                ...selected,
+                lat: selected.lat + (Math.random() - 0.5)*0.005,
+                lon: selected.lon + (Math.random() - 0.5)*0.005,
+                sog: selected.sog + (Math.random() - 0.5)*0.8,
+                health: Math.min(100, Math.max(40, selected.health + (Math.random() - 0.5)*3)),
+                cog: selected.cog + (Math.random() - 0.5)*4,
+                situation: selected.situation,
+                maneuver: selected.maneuver,
+                predicted_path: [{ lat: selected.lat+0.01, lon: selected.lon+0.01 }, { lat: selected.lat+0.02, lon: selected.lon+0.02 }]
+            },
+            fuel: { usage_daily: [42, 38, 45, 52, 48, 44, 50] },
+            alarms: { generator: Math.floor(Math.random()*2), propulsion: Math.floor(Math.random()*2), bridge: Math.floor(Math.random()*2), history: [8,12,15,9] },
+            asset_matrix: Array(8).fill().map(() => Array(10).fill().map(() => Math.random()*5)),
+            targets: targets
+        };
+    }
+
+    let fleetMap, miniMap;
+    let markers = {};
+    let selectedMmsi = null;
+    let chartInstances = {};
+    let currentData = null;
+
+    function initMaps(){
+        fleetMap = L.map('fleetMap', { zoomControl: false }).setView([29.35, -94.78], 10);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {attribution:''}).addTo(fleetMap);
+        miniMap = L.map('miniMapContainer', { zoomControl: false }).setView([29.35, -94.78], 11);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {attribution:''}).addTo(miniMap);
+        miniMap.dragging.disable(); miniMap.scrollWheelZoom.disable();
+    }
+
+    function initCharts(){
+        Chart.defaults.maintainAspectRatio = false;
+        Chart.defaults.responsive = true;
+        
+        chartInstances.hire = new Chart(document.getElementById('hireDonut'), { type:'doughnut', data:{ labels:['Active','Transit','Standby','Repair'], datasets:[{ data:[1,1,1,1], backgroundColor:['#2effb0','#00e0ff','#ffb347','#ff3366'], borderWidth:0 }] }, options:{ cutout:'70%', plugins:{legend:{display:false}} } });
+        chartInstances.risk = new Chart(document.getElementById('riskLine'), { type:'line', data:{ labels:['-12h','-8h','-4h','Now'], datasets:[{ data:[12,18,22,15], borderColor:'#ff3366', tension:0.3, fill:true, backgroundColor:'rgba(255,51,102,0.1)' }] }, options:{ plugins:{legend:{display:false}}, scales:{ x:{ ticks:{ color:'#8a9bb5', font:{size:8} } }, y:{ display:false } } } });
+        chartInstances.alarmBar = new Chart(document.getElementById('alarmBar'), { type:'bar', data:{ labels:['Gen','Prop','C2'], datasets:[{ data:[0,0,0], backgroundColor:['#ffb347','#ff3366','#00e0ff'] }] }, options:{ scales:{ y:{ display:false }, x:{ ticks:{ color:'#8a9bb5', font:{size:8} } } }, plugins:{legend:{display:false}} } });
+        chartInstances.engine = new Chart(document.getElementById('engineCanvas'), { type:'line', data:{ labels:['6h','4h','2h','Now'], datasets:[{ data:[65,58,72,68], borderColor:'#00e0ff', fill:true, tension:0.3 }] }, options:{ plugins:{legend:{display:false}}, scales:{ y:{ display:false }, x:{ ticks:{ color:'#8a9bb5', font:{size:8} } } } } });
+    }
+
+    function setGauge(id, percent){
+        const circle = document.getElementById(id);
+        if(!circle) return;
+        const radius = 40;
+        const circumference = 2 * Math.PI * radius;
+        const offset = circumference - (percent/100) * circumference;
+        circle.style.strokeDasharray = `${circumference}`;
+        circle.style.strokeDashoffset = offset;
+        circle.style.stroke = percent > 70 ? '#2effb0' : (percent > 30 ? '#ffb347' : '#ff3366');
+    }
+
+    function updateTickerDynamic(data){
+        const tickerDiv = document.getElementById('dynamicTicker');
+        const v = data.selected_vessel;
+        tickerDiv.innerHTML = `<span>🔹 TARGET: ${v.name} · ${v.situation} </span> <i>✦</i> <span>⚠️ COLLISION RISK: ${data.fleet.critical}</span> <i>✦</i> <span>⚡ REC: ${v.maneuver}</span> <i>✦</i> <span>${new Date().toLocaleTimeString()} UTC</span><span>🔹 TARGET: ${v.name} · ${v.situation} </span> <i>✦</i> <span>⚠️ COLLISION RISK: ${data.fleet.critical}</span> <i>✦</i> <span>⚡ REC: ${v.maneuver}</span> <i>✦</i> <span>${new Date().toLocaleTimeString()} UTC</span>`;
+    }
+
+    function renderVesselList(targets, currentMmsi){
+        const container = document.getElementById('vesselListContainer');
+        container.innerHTML = targets.slice(0,6).map(t => `<div class="vessel-entry ${t.mmsi === currentMmsi ? 'selected' : ''}" onclick="selectVessel('${t.mmsi}')">
+            <div style="display:flex; justify-content:space-between;"><b>${t.name}</b> <span style="color:${t.risk==='Critical'?'#ff3366':(t.risk==='High'?'#ffb347':'#2effb0')}">${t.risk}</span></div>
+            <div style="font-size:0.6rem;">${t.lat.toFixed(2)}, ${t.lon.toFixed(2)} | ${t.sog.toFixed(1)}kn</div>
+        </div>`).join('');
+    }
+
+    function renderAssetMatrix(matrix){
+        const grid = document.getElementById('assetGridContainer');
+        grid.innerHTML = matrix.flat().slice(0,80).map(val => `<div class="asset-cell" style="background:rgba(46, 255, 176, ${0.2+val/7}); border:1px solid rgba(46,255,176,0.3)"></div>`).join('');
+    }
+
+    function updateMapFeatures(data){
+        const v = data.selected_vessel;
+        const pos = [v.lat, v.lon];
+        if(window.ownMarker) fleetMap.removeLayer(window.ownMarker);
+        window.ownMarker = L.circleMarker(pos, { radius: 10, color: '#00e0ff', fillColor: '#00e0ff', fillOpacity: 0.7 }).addTo(fleetMap).bindPopup(`<b>${v.name}</b>`);
+        if(window.miniMarker) miniMap.removeLayer(window.miniMarker);
+        window.miniMarker = L.circleMarker(pos, { radius: 6, color: '#2effb0' }).addTo(miniMap);
+        miniMap.setView(pos, 12);
+        
+        Object.values(markers).forEach(m => fleetMap.removeLayer(m));
+        markers = {};
+        data.targets.forEach(t => {
+            let tPos = [t.lat, t.lon];
+            let color = t.risk === 'Critical' ? '#ff3366' : (t.risk === 'High' ? '#ffb347' : '#2effb0');
+            markers[t.mmsi] = L.circleMarker(tPos, { radius: 6, color: color, fillOpacity: 0.6, weight: 2 }).addTo(fleetMap).on('click', () => selectVessel(t.mmsi));
+        });
+    }
+
+    async function fetchData() {
+        let mock;
+        try {
+            let url = '/api/stats';
+            if (selectedMmsi) url += `?mmsi=${selectedMmsi}`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("API unavail");
+            mock = await res.json();
+        } catch (e) {
+            console.warn("API Down, using mock data", e);
+            mock = generateMockData(selectedMmsi);
+        }
+
+        currentData = mock;
+        document.getElementById('totalFleet').innerText = mock.fleet.total;
+        document.getElementById('engagedVal').innerText = mock.fleet.on_hire;
+        document.getElementById('standbyVal').innerText = mock.fleet.off_hire;
+        document.getElementById('alertVal').innerText = mock.fleet.in_repair;
+        document.getElementById('windVal').innerText = mock.environment.wind_speed.toFixed(1)+'kn';
+        document.getElementById('waveVal').innerText = mock.environment.wave_height.toFixed(1)+'m';
+        const v = mock.selected_vessel;
+        document.getElementById('vesselName').innerText = v.name;
+        document.getElementById('mmsiLabel').innerText = `MMSI: ${v.mmsi}`;
+        document.getElementById('healthTxt').textContent = v.health.toFixed(0);
+        document.getElementById('speedTxt').textContent = v.sog.toFixed(1);
+        document.getElementById('maneuverRec').innerText = v.maneuver;
+        setGauge('healthFill', Math.min(100, Math.max(0, v.health)));
+        setGauge('speedFill', Math.min(100, Math.max(0, (v.sog/28)*100)));
+        chartInstances.hire.data.datasets[0].data = [mock.fleet.on_hire, 2, mock.fleet.off_hire, mock.fleet.in_repair];
+        chartInstances.hire.update();
+        chartInstances.risk.data.datasets[0].data = mock.alarms.history || [10, 20, 15, 25];
+        chartInstances.risk.update();
+        chartInstances.alarmBar.data.datasets[0].data = [mock.alarms.generator, mock.alarms.propulsion, mock.alarms.bridge];
+        chartInstances.alarmBar.update();
+        chartInstances.engine.data.datasets[0].data = mock.fuel.usage_daily ? mock.fuel.usage_daily.slice(-4) : [30, 40, 35, 45];
+        chartInstances.engine.update();
+        document.getElementById('alarmCounter').innerText = (mock.alarms.generator+mock.alarms.propulsion+mock.alarms.bridge)+' ALERTS';
+        updateTickerDynamic(mock);
+        renderVesselList(mock.targets, v.mmsi);
+        renderAssetMatrix(mock.asset_matrix);
+        updateMapFeatures(mock);
+    }
+
+    function selectVessel(mmsi){
+        selectedMmsi = mmsi;
+        fetchData();
+    }
+    function clearSelection(){ selectedMmsi = null; fetchData(); }
+
+    function showModal(type){
+        document.getElementById('globalModal').style.display = 'flex';
+        document.getElementById('modalTitle').innerText = `⚙️ NEXUS DEEP DIVE: ${type.toUpperCase()}`;
+        document.getElementById('modalBodyText').innerHTML = `<div style="font-size:0.8rem; color:#b0d4ff;">> SECURE LOG ACCESS <br> - Threat Vectors: ${Math.floor(Math.random()*5)} active <br> - Engine Efficiency: 94% <br> - Next trajectory sync in 2.3s <br> - Collision probability: ${Math.floor(Math.random()*30)}%<br> [AI COLLISION AVOIDANCE ACTIVE]</div><div style="height:200px; position:relative; margin-top:20px;"><canvas id="modalChart"></canvas></div>`;
+        setTimeout(() => { 
+            const ctx = document.getElementById('modalChart');
+            if(ctx) new Chart(ctx, { type:'line', data:{ labels:['-3h','-2h','-1h','Now'], datasets:[{ label:'Metric', data:[12,19,14,22], borderColor:'#00e0ff', fill:true }] }, options:{ responsive:true, maintainAspectRatio:false } }); 
+        }, 80);
+    }
+    function closeModal(){ document.getElementById('globalModal').style.display = 'none'; }
+
+    window.onload = () => {
+        initMaps();
+        initCharts();
+        fetchData();
+        
+        // Fix Leaflet sizing bug that hides map tiles/markers until window resize
+        setTimeout(() => { if(fleetMap) fleetMap.invalidateSize(); if(miniMap) miniMap.invalidateSize(); }, 500);
+        
+        if(window.mockInterval) clearInterval(window.mockInterval);
+        window.mockInterval = setInterval(fetchData, 4200);
+        document.querySelectorAll('.fill').forEach(el => { el.style.transform = 'rotate(-90deg)'; el.style.transformOrigin = '50% 50%'; el.style.strokeDasharray = '251'; });
+    };
+    window.showModal = showModal; window.closeModal = closeModal; window.selectVessel = selectVessel; window.clearSelection = clearSelection;
+</script>
+</body>
+</html>

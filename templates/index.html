@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Maritime Collision Detection ARPA</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <!-- Leaflet MiniMap -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet-minimap/3.6.1/Control.MiniMap.css"/>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="radar-overlay"></div>
+    
+    <div class="dashboard-container">
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="brand">
+                <i class="fa-solid fa-satellite-dish"></i>
+                <div>
+                    <h2>CollisionGuard OS</h2>
+                    <span class="brand-sub">ARPA / AIS Integrated System</span>
+                </div>
+            </div>
+            
+            <div class="nav-links">
+                <a href="/" class="active"><i class="fa-solid fa-crosshairs"></i> ARPA</a>
+                <a href="/trajectories"><i class="fa-solid fa-route"></i> Trajectories</a>
+                <a href="/traffic-map"><i class="fa-solid fa-ship"></i> AIS 600</a>
+                <a href="/dashboard"><i class="fa-solid fa-gauge"></i> Dashboard</a>
+            </div>
+            
+            <div class="analytics-panel glass-panel">
+                <h3><i class="fa-solid fa-chart-pie"></i> Fleet Overview</h3>
+                <div class="chart-container">
+                    <canvas id="riskChart"></canvas>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat">
+                        <span class="label">Total Targets</span>
+                        <span class="value" id="tot-targets">0</span>
+                    </div>
+                    <div class="stat risk-alert">
+                        <span class="label">Critical Threats</span>
+                        <span class="value" id="crit-threats" style="color: #ff003c;">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls-panel glass-panel">
+                <h3><i class="fa-solid fa-filter"></i> Search & Filter</h3>
+                <input type="text" id="searchShip" placeholder="Search MMSI / Name...">
+                <div class="filter-row">
+                    <button class="filter-btn active" data-filter="all">All</button>
+                    <button class="filter-btn" data-filter="Critical">Critical</button>
+                    <button class="filter-btn" data-filter="High">High</button>
+                    <button class="filter-btn" data-filter="Medium">Medium</button>
+                </div>
+            </div>
+            
+            <div class="vessels-list" id="vesselList">
+                <!-- Dynamically populated -->
+            </div>
+        </aside>
+        
+        <!-- MAP AREA -->
+        <main class="map-container">
+            <div id="map"></div>
+            
+            <!-- Floating Intel Panel -->
+            <div class="intel-panel glass-panel" id="intelPanel" style="display:none;">
+                <div class="intel-header">
+                    <h3 id="panelName">Vessel Name</h3>
+                    <button class="close-btn" onclick="document.getElementById('intelPanel').style.display='none'"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <p class="monospace" style="margin-top:-5px;">MMSI: <span id="panelMMSI"></span></p>
+                <div class="tags">
+                    <span id="panelRiskTag" class="risk-badge">HIGH RISK</span>
+                    <span id="panelType" class="type-badge">CARGO</span>
+                </div>
+                <div class="intel-grid">
+                    <div><span class="label">SOG (kn)</span><span id="panelSOG" class="val">--</span></div>
+                    <div><span class="label">COG (°)</span><span id="panelCOG" class="val">--</span></div>
+                    <div><span class="label">DCPA (NM)</span><span id="panelDCPA" class="val">--</span></div>
+                    <div><span class="label">TCPA (min)</span><span id="panelTCPA" class="val">--</span></div>
+                    <div><span class="label">Range (NM)</span><span id="panelRange" class="val">--</span></div>
+                    <div><span class="label">Rel. Brg (°)</span><span id="panelBearing" class="val">--</span></div>
+                </div>
+                <div class="situation-box">
+                    <strong>Situation:</strong> <span id="panelSituation">Loading...</span>
+                </div>
+                <button class="btn-center" id="btnCenterMap"><i class="fa-solid fa-crosshairs"></i> Center on Target</button>
+            </div>
+        </main>
+    </div>
+
+
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet-minimap/3.6.1/Control.MiniMap.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/static/js/main.js"></script>
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
